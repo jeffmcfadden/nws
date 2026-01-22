@@ -1,0 +1,23 @@
+{
+  "properties": {
+    "gridId": "LWX",
+    "gridX": 97,
+    "gridY": 71,
+    "forecast": "https://api.weather.gov/gridpoints/LWX/97,71/forecast",
+    "forecastHourly": "https://api.weather.gov/gridpoints/LWX/97,71/forecast/hourly",
+    "forecastGridData": "https://api.weather.gov/gridpoints/LWX/97,71",
+    "observationStations": "https://api.weather.gov/gridpoints/LWX/97,71/stations",
+    "relativeLocation": {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [-77.0365, 38.8977]
+      },
+      "properties": {
+        "city": "Washington",
+        "state": "DC"
+      }
+    },
+    "timeZone": "America/New_York"
+  }
+}

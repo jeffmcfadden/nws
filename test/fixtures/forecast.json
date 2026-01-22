@@ -1,0 +1,43 @@
+{
+  "properties": {
+    "updateTime": "2024-01-15T12:00:00+00:00",
+    "periods": [
+      {
+        "number": 1,
+        "name": "Today",
+        "startTime": "2024-01-15T06:00:00-05:00",
+        "endTime": "2024-01-15T18:00:00-05:00",
+        "isDaytime": true,
+        "temperature": 52,
+        "temperatureUnit": "F",
+        "temperatureTrend": null,
+        "probabilityOfPrecipitation": {
+          "value": 10
+        },
+        "windSpeed": "10 mph",
+        "windDirection": "W",
+        "shortForecast": "Partly Sunny",
+        "detailedForecast": "Partly sunny, with a high near 52. West wind around 10 mph.",
+        "icon": "https://api.weather.gov/icons/land/day/bkn"
+      },
+      {
+        "number": 2,
+        "name": "Tonight",
+        "startTime": "2024-01-15T18:00:00-05:00",
+        "endTime": "2024-01-16T06:00:00-05:00",
+        "isDaytime": false,
+        "temperature": 35,
+        "temperatureUnit": "F",
+        "temperatureTrend": null,
+        "probabilityOfPrecipitation": {
+          "value": 20
+        },
+        "windSpeed": "5 mph",
+        "windDirection": "NW",
+        "shortForecast": "Mostly Clear",
+        "detailedForecast": "Mostly clear, with a low around 35. Northwest wind around 5 mph.",
+        "icon": "https://api.weather.gov/icons/land/night/few"
+      }
+    ]
+  }
+}

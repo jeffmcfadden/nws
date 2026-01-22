@@ -1,0 +1,36 @@
+{
+  "features": [
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [-77.0365, 38.8977]
+      },
+      "properties": {
+        "stationIdentifier": "KDCA",
+        "name": "Washington, DC - Reagan National Airport",
+        "timeZone": "America/New_York",
+        "elevation": {
+          "value": 4.876,
+          "unitCode": "wmoUnit:m"
+        }
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [-77.4558, 38.9474]
+      },
+      "properties": {
+        "stationIdentifier": "KIAD",
+        "name": "Washington Dulles International Airport",
+        "timeZone": "America/New_York",
+        "elevation": {
+          "value": 93.0,
+          "unitCode": "wmoUnit:m"
+        }
+      }
+    }
+  ]
+}

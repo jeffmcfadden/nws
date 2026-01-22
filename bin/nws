@@ -1,0 +1,267 @@
+#!/usr/bin/env ruby
+
+require "optparse"
+require_relative "../lib/nws"
+
+module NWS
+  class CLI
+    def initialize(args)
+      @args = args
+      @options = {}
+    end
+
+    def run
+      command = @args.shift
+
+      case command
+      when "forecast", "f"
+        forecast_command
+      when "hourly", "h"
+        hourly_command
+      when "current", "c", "conditions"
+        current_command
+      when "alerts", "a"
+        alerts_command
+      when "point", "p"
+        point_command
+      when "stations", "s"
+        stations_command
+      when "help", nil, "-h", "--help"
+        help_command
+      when "version", "-v", "--version"
+        version_command
+      else
+        puts "Unknown command: #{command}"
+        puts "Run 'nws help' for usage information."
+        exit 1
+      end
+    rescue NWS::InvalidCoordinatesError => e
+      puts "Error: #{e.message}"
+      exit 1
+    rescue NWS::NotFoundError => e
+      puts "Error: Location not found. Please check your coordinates."
+      exit 1
+    rescue NWS::RateLimitError => e
+      puts "Error: Rate limit exceeded. Please wait a few seconds and try again."
+      exit 1
+    rescue NWS::APIError => e
+      puts "API Error: #{e.message}"
+      exit 1
+    rescue StandardError => e
+      puts "Error: #{e.message}"
+      exit 1
+    end
+
+    private
+
+    def parse_location_options(parser)
+      parser.on("--lat LAT", Float, "Latitude") { |v| @options[:lat] = v }
+      parser.on("--lon LON", Float, "Longitude") { |v| @options[:lon] = v }
+      parser.on("--location LOCATION", "Coordinates (LAT,LON) or place name") do |v|
+        @options[:location_input] = v
+      end
+    end
+
+    def require_location!
+      resolve_location! if @options[:location_input]
+
+      unless @options[:lat] && @options[:lon]
+        puts "Error: Location required. Use --lat and --lon or --location"
+        exit 1
+      end
+    end
+
+    def resolve_location!
+      input = @options[:location_input]
+      return unless input
+
+      if coordinate_format?(input)
+        lat, lon = input.split(",").map(&:strip).map(&:to_f)
+        @options[:lat] = lat
+        @options[:lon] = lon
+      else
+        geocoder = NWS::Geocoder.new
+        result = geocoder.geocode(input)
+        @options[:lat] = result.latitude
+        @options[:lon] = result.longitude
+        @options[:resolved_location] = result.display_name
+        @options[:geocoded] = true
+        @options[:from_cache] = result.from_cache?
+      end
+    end
+
+    def print_attribution
+      return unless @options[:geocoded]
+      puts ""
+      puts NWS::Geocoder.attribution
+    end
+
+    def coordinate_format?(input)
+      # Check if input looks like "lat,lon" (two numbers separated by comma)
+      parts = input.split(",")
+      return false unless parts.length == 2
+
+      parts.all? do |part|
+        part.strip.match?(/\A-?\d+(\.\d+)?\z/)
+      end
+    end
+
+    def forecast_command
+      parser = OptionParser.new do |opts|
+        opts.banner = "Usage: nws forecast [options]"
+        parse_location_options(opts)
+        opts.on("--detailed", "-d", "Show detailed forecast") { @options[:detailed] = true }
+      end
+      parser.parse!(@args)
+      require_location!
+
+      forecast = NWS.forecast(@options[:lat], @options[:lon])
+      if @options[:detailed]
+        puts forecast.detailed
+      else
+        puts forecast.to_s
+      end
+      print_attribution
+    end
+
+    def hourly_command
+      parser = OptionParser.new do |opts|
+        opts.banner = "Usage: nws hourly [options]"
+        parse_location_options(opts)
+        opts.on("--hours N", Integer, "Number of hours to show (default: 24)") { |v| @options[:hours] = v }
+      end
+      parser.parse!(@args)
+      require_location!
+
+      forecast = NWS.hourly_forecast(@options[:lat], @options[:lon])
+      hours = @options[:hours] || 24
+      puts forecast.to_s(hours: hours)
+      print_attribution
+    end
+
+    def current_command
+      parser = OptionParser.new do |opts|
+        opts.banner = "Usage: nws current [options]"
+        parse_location_options(opts)
+      end
+      parser.parse!(@args)
+      require_location!
+
+      observation = NWS.current_conditions(@options[:lat], @options[:lon])
+      puts observation.to_s
+      print_attribution
+    end
+
+    def alerts_command
+      parser = OptionParser.new do |opts|
+        opts.banner = "Usage: nws alerts [options]"
+        parse_location_options(opts)
+        opts.on("--state STATE", "Two-letter state code (e.g., CA, TX)") { |v| @options[:state] = v }
+        opts.on("--detailed", "-d", "Show detailed alerts") { @options[:detailed] = true }
+      end
+      parser.parse!(@args)
+
+      alerts = if @options[:state]
+                 NWS.alerts(state: @options[:state])
+               elsif @options[:lat] && @options[:lon]
+                 NWS.alerts(point: [@options[:lat], @options[:lon]])
+               else
+                 puts "Error: Provide --state or --lat/--lon"
+                 exit 1
+               end
+
+      if alerts.empty?
+        puts "No active alerts."
+      else
+        puts "#{alerts.count} active alert(s):\n\n"
+        alerts.each do |alert|
+          if @options[:detailed]
+            puts alert.detailed
+          else
+            puts alert.to_s
+          end
+          puts "\n" + "-" * 60 + "\n\n"
+        end
+      end
+      print_attribution
+    end
+
+    def point_command
+      parser = OptionParser.new do |opts|
+        opts.banner = "Usage: nws point [options]"
+        parse_location_options(opts)
+      end
+      parser.parse!(@args)
+      require_location!
+
+      point = NWS.point(@options[:lat], @options[:lon])
+      puts "Point Information"
+      puts "  Location: #{point.location_string}"
+      puts "  Grid: #{point.grid_id} (#{point.grid_x}, #{point.grid_y})"
+      puts "  Time Zone: #{point.time_zone}"
+      puts "  Forecast URL: #{point.forecast_url}"
+      puts "  Hourly Forecast URL: #{point.forecast_hourly_url}"
+      puts "  Observation Stations URL: #{point.observation_stations_url}"
+      print_attribution
+    end
+
+    def stations_command
+      parser = OptionParser.new do |opts|
+        opts.banner = "Usage: nws stations [options]"
+        parse_location_options(opts)
+        opts.on("--limit N", Integer, "Number of stations to show") { |v| @options[:limit] = v }
+      end
+      parser.parse!(@args)
+      require_location!
+
+      point = NWS.point(@options[:lat], @options[:lon])
+      stations = point.observation_stations
+      limit = @options[:limit] || 5
+
+      puts "Observation Stations near #{point.location_string}:\n\n"
+      stations.first(limit).each_with_index do |station, i|
+        puts "#{i + 1}. #{station.name} (#{station.station_id})"
+        puts "   Location: #{station.latitude}, #{station.longitude}"
+        puts ""
+      end
+      print_attribution
+    end
+
+    def help_command
+      puts <<~HELP
+        NWS - National Weather Service API Client
+
+        Usage: nws <command> [options]
+
+        Commands:
+          forecast, f    Get 7-day forecast
+          hourly, h      Get hourly forecast
+          current, c     Get current conditions
+          alerts, a      Get active weather alerts
+          point, p       Get point/grid information
+          stations, s    List observation stations
+
+        Location Options (required for most commands):
+          --lat LAT            Latitude
+          --lon LON            Longitude
+          --location LOCATION  Coordinates (LAT,LON) or place name
+
+        Examples:
+          nws forecast --location "Washington, DC"
+          nws forecast --lat 38.8977 --lon -77.0365
+          nws hourly --location 40.7128,-74.0060 --hours 12
+          nws current --location "New York, NY"
+          nws alerts --state CA
+          nws alerts --location "Los Angeles, CA"
+
+        Run 'nws <command> --help' for command-specific options.
+      HELP
+    end
+
+    def version_command
+      puts "nws #{NWS::VERSION}"
+    end
+  end
+end
+
+NWS::CLI.new(ARGV).run

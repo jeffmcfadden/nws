@@ -1,0 +1,14 @@
+[
+  {
+    "place_id": 123456,
+    "licence": "Data © OpenStreetMap contributors, ODbL 1.0.",
+    "osm_type": "relation",
+    "osm_id": 12345,
+    "lat": "38.8950368",
+    "lon": "-77.0365427",
+    "class": "boundary",
+    "type": "administrative",
+    "display_name": "Washington, District of Columbia, United States",
+    "importance": 0.8
+  }
+]

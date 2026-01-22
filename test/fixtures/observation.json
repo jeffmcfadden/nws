@@ -1,0 +1,46 @@
+{
+  "properties": {
+    "timestamp": "2024-01-15T12:53:00+00:00",
+    "textDescription": "Partly Cloudy",
+    "temperature": {
+      "value": 10.0,
+      "unitCode": "wmoUnit:degC"
+    },
+    "dewpoint": {
+      "value": 2.0,
+      "unitCode": "wmoUnit:degC"
+    },
+    "relativeHumidity": {
+      "value": 50.0,
+      "unitCode": "wmoUnit:percent"
+    },
+    "windSpeed": {
+      "value": 16.1,
+      "unitCode": "wmoUnit:km_h-1"
+    },
+    "windDirection": {
+      "value": 270,
+      "unitCode": "wmoUnit:degree_(angle)"
+    },
+    "windGust": {
+      "value": null,
+      "unitCode": "wmoUnit:km_h-1"
+    },
+    "barometricPressure": {
+      "value": 101320,
+      "unitCode": "wmoUnit:Pa"
+    },
+    "visibility": {
+      "value": 16093,
+      "unitCode": "wmoUnit:m"
+    },
+    "heatIndex": {
+      "value": null,
+      "unitCode": "wmoUnit:degC"
+    },
+    "windChill": {
+      "value": 8.0,
+      "unitCode": "wmoUnit:degC"
+    }
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "features": [
+    {
+      "properties": {
+        "id": "urn:oid:2.49.0.1.840.0.1234567890",
+        "areaDesc": "Washington, DC; Arlington, VA",
+        "sent": "2024-01-15T10:00:00-05:00",
+        "effective": "2024-01-15T10:00:00-05:00",
+        "onset": "2024-01-15T12:00:00-05:00",
+        "expires": "2024-01-15T22:00:00-05:00",
+        "ends": "2024-01-15T22:00:00-05:00",
+        "status": "Actual",
+        "messageType": "Alert",
+        "severity": "Moderate",
+        "certainty": "Likely",
+        "urgency": "Expected",
+        "event": "Winter Weather Advisory",
+        "senderName": "NWS Baltimore MD/Washington DC",
+        "headline": "Winter Weather Advisory issued January 15 at 10:00AM EST",
+        "description": "Snow expected. Total snow accumulations of 2 to 4 inches expected.",
+        "instruction": "Slow down and use caution while traveling.",
+        "response": "Prepare",
+        "affectedZones": ["https://api.weather.gov/zones/forecast/DCZ001"]
+      }
+    }
+  ]
+}
