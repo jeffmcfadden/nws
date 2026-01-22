@@ -1,21 +1,50 @@
+# frozen_string_literal: true
+
 require "net/http"
 require "json"
 require "uri"
 require "fileutils"
 
 module NWS
+  # Geocoder for converting location names to coordinates using OpenStreetMap Nominatim
+  #
+  # Implements rate limiting (1 request/second) and caching (7-day TTL) to comply
+  # with Nominatim usage policy.
+  #
+  # @example
+  #   geocoder = NWS::Geocoder.new
+  #   result = geocoder.geocode("Denver, CO")
+  #   puts result.latitude  # => 39.7392
+  #   puts result.longitude # => -104.9903
   class Geocoder
+    # @return [String] Nominatim API endpoint URL
     NOMINATIM_URL = "https://nominatim.openstreetmap.org/search"
-    MIN_REQUEST_INTERVAL = 1.0 # seconds between requests (Nominatim policy)
-    CACHE_TTL = 86400 * 7 # 7 days in seconds
+
+    # @return [Float] Minimum seconds between API requests
+    MIN_REQUEST_INTERVAL = 1.0
+
+    # @return [Integer] Cache time-to-live in seconds (7 days)
+    CACHE_TTL = 86400 * 7
+
+    # @return [String] Attribution text required by ODbL license
     ATTRIBUTION = "Geocoding data © OpenStreetMap contributors (ODbL)".freeze
 
     @last_request_time = nil
     @cache = {}
 
     class << self
-      attr_accessor :last_request_time, :cache
+      # @return [Time, nil] Timestamp of the last API request
+      attr_accessor :last_request_time
 
+      # @return [Hash] In-memory cache storage
+      attr_accessor :cache
+
+      # Enforce rate limiting by sleeping if necessary
+      #
+      # Ensures at least MIN_REQUEST_INTERVAL seconds between API requests
+      # to comply with Nominatim usage policy.
+      #
+      # @return [void]
       def rate_limit!
         if last_request_time
           elapsed = Time.now - last_request_time
@@ -26,23 +55,41 @@ module NWS
         self.last_request_time = Time.now
       end
 
+      # Get the cache directory path
+      #
+      # @return [String] Path to the cache directory (~/.cache/nws by default)
       def cache_dir
         @cache_dir ||= File.join(Dir.home, ".cache", "nws")
       end
 
+      # Set the cache directory path
+      #
+      # @param dir [String] New cache directory path
+      # @return [String] The new cache directory path
       def cache_dir=(dir)
         @cache_dir = dir
       end
 
+      # Ensure the cache directory exists
+      #
+      # @return [void]
       def ensure_cache_dir
         FileUtils.mkdir_p(cache_dir) unless File.directory?(cache_dir)
       end
 
+      # Generate the cache file path for a query
+      #
+      # @param query [String] The geocoding query
+      # @return [String] Path to the cache file for this query
       def cache_path(query)
         safe_name = query.downcase.gsub(/[^a-z0-9]+/, "_")[0..50]
         File.join(cache_dir, "geocode_#{safe_name}.json")
       end
 
+      # Read a cached geocoding result
+      #
+      # @param query [String] The geocoding query
+      # @return [Hash, nil] Cached result data or nil if not found or expired
       def read_cache(query)
         path = cache_path(query)
         return nil unless File.exist?(path)
@@ -61,6 +108,11 @@ module NWS
         nil
       end
 
+      # Write a geocoding result to the cache
+      #
+      # @param query [String] The geocoding query
+      # @param result [GeocodingResult] The result to cache
+      # @return [void]
       def write_cache(query, result)
         ensure_cache_dir
         path = cache_path(query)
@@ -79,15 +131,27 @@ module NWS
         # Ignore cache write failures
       end
 
+      # Get the required attribution text
+      #
+      # @return [String] Attribution text for OpenStreetMap/ODbL
       def attribution
         ATTRIBUTION
       end
     end
 
+    # Initialize a new Geocoder instance
+    #
+    # @param user_agent [String, nil] User-Agent header for API requests
     def initialize(user_agent: nil)
       @user_agent = user_agent || "(nws-ruby-gem, #{NWS::VERSION})"
     end
 
+    # Geocode a location query to coordinates
+    #
+    # @param query [String] Location name or address to geocode
+    # @return [GeocodingResult] Result containing coordinates and metadata
+    # @raise [APIError] if the API request fails
+    # @raise [NotFoundError] if no results are found for the query
     def geocode(query)
       # Check cache first
       if (cached = self.class.read_cache(query))
@@ -146,11 +210,33 @@ module NWS
     end
   end
 
+  # Represents a geocoding result with coordinates and metadata
   class GeocodingResult
-    attr_reader :latitude, :longitude, :display_name, :place_type, :from_cache
+    # @return [Float] Latitude of the location
+    attr_reader :latitude
 
+    # @return [Float] Longitude of the location
+    attr_reader :longitude
+
+    # @return [String] Full display name of the location
+    attr_reader :display_name
+
+    # @return [String] Type of place (e.g., "city", "administrative")
+    attr_reader :place_type
+
+    # @return [Boolean] Whether this result was retrieved from cache
+    attr_reader :from_cache
+
+    # @return [String] Attribution text required by ODbL license
     ATTRIBUTION = Geocoder::ATTRIBUTION
 
+    # Initialize a new GeocodingResult
+    #
+    # @param latitude [Float] Latitude of the location
+    # @param longitude [Float] Longitude of the location
+    # @param display_name [String] Full display name of the location
+    # @param place_type [String] Type of place
+    # @param from_cache [Boolean] Whether this result was retrieved from cache
     def initialize(latitude:, longitude:, display_name:, place_type:, from_cache: false)
       @latitude = latitude
       @longitude = longitude
@@ -159,18 +245,30 @@ module NWS
       @from_cache = from_cache
     end
 
+    # Check if this result was retrieved from cache
+    #
+    # @return [Boolean] True if from cache
     def from_cache?
       @from_cache
     end
 
+    # Convert to array of [latitude, longitude]
+    #
+    # @return [Array<Float>] Coordinate pair as [latitude, longitude]
     def to_a
       [latitude, longitude]
     end
 
+    # Get a formatted string representation
+    #
+    # @return [String] Coordinates and display name
     def to_s
       "#{latitude}, #{longitude} (#{display_name})"
     end
 
+    # Get the required attribution text
+    #
+    # @return [String] Attribution text for OpenStreetMap/ODbL
     def attribution
       ATTRIBUTION
     end
