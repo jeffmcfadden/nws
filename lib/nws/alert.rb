@@ -128,21 +128,21 @@ module NWS
     #
     # @return [Boolean] True if the event name contains "warning"
     def warning?
-      @event&.downcase&.include?("warning")
+      !!@event&.downcase&.include?("warning")
     end
 
     # Check if this is a watch
     #
     # @return [Boolean] True if the event name contains "watch"
     def watch?
-      @event&.downcase&.include?("watch")
+      !!@event&.downcase&.include?("watch")
     end
 
     # Check if this is an advisory
     #
     # @return [Boolean] True if the event name contains "advisory"
     def advisory?
-      @event&.downcase&.include?("advisory")
+      !!@event&.downcase&.include?("advisory")
     end
 
     # Get a formatted string representation of the alert
