@@ -62,6 +62,25 @@ module NWS
       end
     end
 
+    def parse_output_format_option(parser)
+      parser.on("-o", "--output-format FORMAT", %w[text json], "Output format: text (default), json") do |v|
+        @options[:output_format] = v
+      end
+    end
+
+    def json_output?
+      @options[:output_format] == "json"
+    end
+
+    def output(text_output, json_data)
+      if json_output?
+        puts JSON.pretty_generate(json_data)
+      else
+        puts text_output
+        print_attribution
+      end
+    end
+
     def require_location!
       resolve_location! if @options[:location_input]
 
@@ -110,24 +129,43 @@ module NWS
       parser = OptionParser.new do |opts|
         opts.banner = "Usage: nws forecast [options]"
         parse_location_options(opts)
+        parse_output_format_option(opts)
         opts.on("--detailed", "-d", "Show detailed forecast") { @options[:detailed] = true }
       end
       parser.parse!(@args)
       require_location!
 
       forecast = NWS.forecast(@options[:lat], @options[:lon])
-      if @options[:detailed]
-        puts forecast.detailed
-      else
-        puts forecast.to_s
-      end
-      print_attribution
+
+      text_output = @options[:detailed] ? forecast.detailed : forecast.to_s
+      json_data = {
+        location: forecast.point&.location_string,
+        updated_at: forecast.updated_at&.iso8601,
+        periods: forecast.periods.map do |p|
+          {
+            name: p.name,
+            start_time: p.start_time&.iso8601,
+            end_time: p.end_time&.iso8601,
+            is_daytime: p.daytime?,
+            temperature: p.temperature,
+            temperature_unit: p.temperature_unit,
+            wind_speed: p.wind_speed,
+            wind_direction: p.wind_direction,
+            short_forecast: p.short_forecast,
+            detailed_forecast: p.detailed_forecast,
+            probability_of_precipitation: p.probability_of_precipitation
+          }
+        end
+      }
+
+      output(text_output, json_data)
     end
 
     def hourly_command
       parser = OptionParser.new do |opts|
         opts.banner = "Usage: nws hourly [options]"
         parse_location_options(opts)
+        parse_output_format_option(opts)
         opts.on("--hours N", Integer, "Number of hours to show (default: 24)") { |v| @options[:hours] = v }
       end
       parser.parse!(@args)
@@ -135,31 +173,91 @@ module NWS
 
       forecast = NWS.hourly_forecast(@options[:lat], @options[:lon])
       hours = @options[:hours] || 24
-      puts forecast.to_s(hours: hours)
-      print_attribution
+
+      text_output = forecast.to_s(hours: hours)
+      json_data = {
+        location: forecast.point&.location_string,
+        updated_at: forecast.updated_at&.iso8601,
+        periods: forecast.next_hours(hours).map do |p|
+          {
+            start_time: p.start_time&.iso8601,
+            end_time: p.end_time&.iso8601,
+            is_daytime: p.daytime?,
+            temperature: p.temperature,
+            temperature_unit: p.temperature_unit,
+            wind_speed: p.wind_speed,
+            wind_direction: p.wind_direction,
+            short_forecast: p.short_forecast,
+            probability_of_precipitation: p.probability_of_precipitation
+          }
+        end
+      }
+
+      output(text_output, json_data)
     end
 
     def current_command
       parser = OptionParser.new do |opts|
         opts.banner = "Usage: nws current [options]"
         parse_location_options(opts)
+        parse_output_format_option(opts)
       end
       parser.parse!(@args)
       require_location!
 
       observation = NWS.current_conditions(@options[:lat], @options[:lon])
-      puts observation.to_s
-      print_attribution
+
+      text_output = observation.to_s
+      json_data = {
+        timestamp: observation.timestamp&.iso8601,
+        text_description: observation.text_description,
+        temperature: {
+          celsius: observation.temperature_c,
+          fahrenheit: observation.temperature_f&.round(1)
+        },
+        dewpoint: {
+          celsius: observation.dewpoint_c,
+          fahrenheit: observation.dewpoint_f&.round(1)
+        },
+        relative_humidity: observation.relative_humidity&.round(1),
+        wind: {
+          speed_mph: observation.wind_speed_mph&.round(1),
+          speed_kmh: observation.wind_speed_kmh,
+          direction: observation.wind_direction,
+          gust_mph: observation.wind_gust_mph&.round(1)
+        },
+        visibility: {
+          meters: observation.visibility_m,
+          miles: observation.visibility_miles
+        },
+        barometric_pressure: {
+          pascals: observation.barometric_pressure,
+          inhg: observation.barometric_pressure_inhg
+        },
+        heat_index: {
+          celsius: observation.heat_index_c,
+          fahrenheit: observation.heat_index_f&.round(1)
+        },
+        wind_chill: {
+          celsius: observation.wind_chill_c,
+          fahrenheit: observation.wind_chill_f&.round(1)
+        }
+      }
+
+      output(text_output, json_data)
     end
 
     def alerts_command
       parser = OptionParser.new do |opts|
         opts.banner = "Usage: nws alerts [options]"
         parse_location_options(opts)
+        parse_output_format_option(opts)
         opts.on("--state STATE", "Two-letter state code (e.g., CA, TX)") { |v| @options[:state] = v }
         opts.on("--detailed", "-d", "Show detailed alerts") { @options[:detailed] = true }
       end
       parser.parse!(@args)
+
+      resolve_location! if @options[:location_input]
 
       alerts = if @options[:state]
                  NWS.alerts(state: @options[:state])
@@ -170,45 +268,90 @@ module NWS
                  exit 1
                end
 
-      if alerts.empty?
-        puts "No active alerts."
-      else
-        puts "#{alerts.count} active alert(s):\n\n"
-        alerts.each do |alert|
-          if @options[:detailed]
-            puts alert.detailed
-          else
-            puts alert.to_s
+      if json_output?
+        json_data = {
+          count: alerts.count,
+          alerts: alerts.map do |alert|
+            {
+              id: alert.id,
+              event: alert.event,
+              severity: alert.severity,
+              certainty: alert.certainty,
+              urgency: alert.urgency,
+              area_desc: alert.area_desc,
+              headline: alert.headline,
+              description: alert.description,
+              instruction: alert.instruction,
+              effective: alert.effective&.iso8601,
+              expires: alert.expires&.iso8601,
+              onset: alert.onset&.iso8601,
+              sender_name: alert.sender_name
+            }
           end
-          puts "\n" + "-" * 60 + "\n\n"
+        }
+        puts JSON.pretty_generate(json_data)
+      else
+        if alerts.empty?
+          puts "No active alerts."
+        else
+          puts "#{alerts.count} active alert(s):\n\n"
+          alerts.each do |alert|
+            if @options[:detailed]
+              puts alert.detailed
+            else
+              puts alert.to_s
+            end
+            puts "\n" + "-" * 60 + "\n\n"
+          end
         end
+        print_attribution
       end
-      print_attribution
     end
 
     def point_command
       parser = OptionParser.new do |opts|
         opts.banner = "Usage: nws point [options]"
         parse_location_options(opts)
+        parse_output_format_option(opts)
       end
       parser.parse!(@args)
       require_location!
 
       point = NWS.point(@options[:lat], @options[:lon])
-      puts "Point Information"
-      puts "  Location: #{point.location_string}"
-      puts "  Grid: #{point.grid_id} (#{point.grid_x}, #{point.grid_y})"
-      puts "  Time Zone: #{point.time_zone}"
-      puts "  Forecast URL: #{point.forecast_url}"
-      puts "  Hourly Forecast URL: #{point.forecast_hourly_url}"
-      puts "  Observation Stations URL: #{point.observation_stations_url}"
-      print_attribution
+
+      text_output = <<~TEXT
+        Point Information
+          Location: #{point.location_string}
+          Grid: #{point.grid_id} (#{point.grid_x}, #{point.grid_y})
+          Time Zone: #{point.time_zone}
+          Forecast URL: #{point.forecast_url}
+          Hourly Forecast URL: #{point.forecast_hourly_url}
+          Observation Stations URL: #{point.observation_stations_url}
+      TEXT
+
+      json_data = {
+        location: point.location_string,
+        city: point.city,
+        state: point.state,
+        latitude: point.latitude,
+        longitude: point.longitude,
+        grid_id: point.grid_id,
+        grid_x: point.grid_x,
+        grid_y: point.grid_y,
+        time_zone: point.time_zone,
+        forecast_url: point.forecast_url,
+        forecast_hourly_url: point.forecast_hourly_url,
+        observation_stations_url: point.observation_stations_url
+      }
+
+      output(text_output.strip, json_data)
     end
 
     def stations_command
       parser = OptionParser.new do |opts|
         opts.banner = "Usage: nws stations [options]"
         parse_location_options(opts)
+        parse_output_format_option(opts)
         opts.on("--limit N", Integer, "Number of stations to show") { |v| @options[:limit] = v }
       end
       parser.parse!(@args)
@@ -217,14 +360,30 @@ module NWS
       point = NWS.point(@options[:lat], @options[:lon])
       stations = point.observation_stations
       limit = @options[:limit] || 5
+      limited_stations = stations.first(limit)
 
-      puts "Observation Stations near #{point.location_string}:\n\n"
-      stations.first(limit).each_with_index do |station, i|
-        puts "#{i + 1}. #{station.name} (#{station.station_id})"
-        puts "   Location: #{station.latitude}, #{station.longitude}"
-        puts ""
+      text_lines = ["Observation Stations near #{point.location_string}:\n"]
+      limited_stations.each_with_index do |station, i|
+        text_lines << "#{i + 1}. #{station.name} (#{station.station_id})"
+        text_lines << "   Location: #{station.latitude}, #{station.longitude}"
+        text_lines << ""
       end
-      print_attribution
+
+      json_data = {
+        location: point.location_string,
+        stations: limited_stations.map do |station|
+          {
+            station_id: station.station_id,
+            name: station.name,
+            latitude: station.latitude,
+            longitude: station.longitude,
+            elevation: station.elevation,
+            time_zone: station.time_zone
+          }
+        end
+      }
+
+      output(text_lines.join("\n"), json_data)
     end
 
     def help_command
@@ -246,13 +405,16 @@ module NWS
           --lon LON            Longitude
           --location LOCATION  Coordinates (LAT,LON) or place name
 
+        Output Options:
+          -o, --output-format FORMAT  Output format: text (default), json
+
         Examples:
           nws forecast --location "Washington, DC"
           nws forecast --lat 38.8977 --lon -77.0365
           nws hourly --location 40.7128,-74.0060 --hours 12
-          nws current --location "New York, NY"
+          nws current --location "New York, NY" -o json
           nws alerts --state CA
-          nws alerts --location "Los Angeles, CA"
+          nws alerts --location "Los Angeles, CA" --output-format json
 
         Run 'nws <command> --help' for command-specific options.
       HELP
